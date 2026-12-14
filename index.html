@@ -431,9 +431,9 @@ function openPeer(id){
 /* What the host accepts from a guest: their own join entry, the table, and removing join entries. */
 function allowed(m,uid){
   if(!m||typeof m!=='object'||typeof m.path!=='string')return false;
-  if(m.op==='del')return m.path==='table/main'||/^joins\/u[a-z0-9]{6,16}$/.test(m.path);
+  if(m.op==='del')return m.path==='table/main'||/^joins\/(u[a-z0-9]{6,16}|bot[1-3])$/.test(m.path);
   if(m.op!=='set'||!m.data||typeof m.data!=='object')return false;
-  if(m.path==='joins/'+uid)return typeof m.data.name==='string'&&m.data.name.length<=40&&Number.isFinite(m.data.at);
+  if(m.path==='joins/'+uid||/^joins\/bot[1-3]$/.test(m.path)) /* your own place, or a computer player anyone at the table adds */return typeof m.data.name==='string'&&m.data.name.length<=40&&Number.isFinite(m.data.at);
   if(m.path==='table/main')return Array.isArray(m.data.seats)&&m.data.seats.length<=4&&m.data.seats.every(s=>typeof s==='string')&&typeof m.data.state==='string'&&m.data.state.length<400000;
   return false;
 }
@@ -510,6 +510,10 @@ async function peerDb(code,uid,host){
 /* Play with friends: one shared table. On claude.ai it lives in the artifact database;
    anywhere else it is a peer-to-peer room (peer.js) that someone creates and shares as a link. */
 let db=null,uid=null,seats=[],joins=[],unsubs=[],pending=Promise.resolve(),netNote='',confirmEnd=false,solo=null,ready=false,canWrite=null,room=null;
+/* Computer players at an online table have seat ids bot1..bot3. One browser plays them: the room's host (whose page is
+   always open), or on claude.ai the first human seat. */
+const isBot=id=>/^bot[1-9]$/.test(String(id));
+function drivesBots(){if(!online||!g||my<0&&!room)return false;return room?hostedHere(room):seats.find(s=>!isBot(s))===uid;}
 const clean=(s,n)=>String(s??'').replace(/[<>&"']/g,'').slice(0,n);
 const myName=()=>{try{return localStorage.getItem('lucky7-name')||''}catch(e){return''}};
 const okCard=c=>c&&Number.isInteger(c.id)&&CATS.includes(c.cat)&&(c.cat==='seven'?c.col===null:COLOURS.includes(c.col));
@@ -530,7 +534,7 @@ function decode(text){ /* shared data is rebuilt before it reaches the screen */
   return s;
 }
 function write(job){pending=pending.then(job).then(()=>{if(netNote){netNote='';draw();}}).catch(()=>{netNote='That did not save. Check your connection and that you have Editor access, then try again.';draw();});}
-function push(){if(!online||!g||my<0)return;const doc={seats,state:JSON.stringify(g)};write(()=>db.doc('table/main').set(doc));}
+function push(){if(!online||!g||(my<0&&!drivesBots()))return;const doc={seats,state:JSON.stringify(g)};write(()=>db.doc('table/main').set(doc));}
 function startOnline(ids){
   const names=ids.map(id=>joins.find(j=>j.id===id)?.name||(g&&g.players[seats.indexOf(id)]?.name)||'Player');
   const s=newGame(ids.length);s.players.forEach((p,i)=>p.name=names[i]);
@@ -580,6 +584,9 @@ function draw(){
     button(row,'Join table',()=>{const n=clean(inp.value.trim(),14);if(!n){inp.focus();return;}try{localStorage.setItem('lucky7-name',n)}catch(e){}write(()=>db.doc('joins/'+uid).set({name:n,at:Date.now()}));},true);
     if(focused)inp.focus();
   }else{
+    const bots=joins.filter(j=>isBot(j.id)),free=['bot1','bot2','bot3'].find(b=>!joins.some(j=>j.id===b));
+    if(joins.length<4&&free)button(row,'Add computer',()=>write(()=>db.doc('joins/'+free).set({name:'Computer '+free.slice(3),at:Date.now()})));
+    if(bots.length)button(row,'Remove computer',()=>write(()=>db.doc('joins/'+bots[bots.length-1].id).delete()));
     button(row,joins.length<2?'Waiting for a friend':'Start game',()=>startOnline(joins.slice(0,4).map(j=>j.id)),true,joins.length>=2&&joins.findIndex(j=>j.id===uid)<4);
     button(row,'Leave table',()=>write(()=>db.doc('joins/'+uid).delete()));
   }
@@ -632,7 +639,7 @@ function listen(){
         if(snap.exists){try{next=decode(snap.data().state);ids=[...snap.data().seats];}catch(e){next=null;}}
         if(!next&&g){seats=[];g=null;sel=[];}
         else if(next){g=next;seats=ids;my=seats.indexOf(uid);}
-        confirmEnd=false;draw();
+        confirmEnd=false;draw();run(); /* a computer seat may be next */
       },lost)];
   }
 }
@@ -788,11 +795,14 @@ function fly(m,delay){
 }
 document.documentElement.style.setProperty('--back',`url("${ART.Back}")`);
 function start(n){clearTimeout(timer);g=newGame(n+1);resetFly();sel=[];lineSel=null;seenLine=[];say(did(g.caller,'have','has')+' callers rights and starts.','cr',g.caller);render();run();}
+/* Computer turns. Solo: every seat but yours. Online: computer seats, played by exactly one browser (drivesBots in online.js),
+   which then shares the move like any player would. */
 function run(){
   clearTimeout(timer);
-  if(online)return;
-  const p=g.phase==='turn'?g.turn:g.phase==='respond'?g.call.next:0;
-  if(p===0)return;
+  if(!g)return;
+  const p=g.phase==='turn'?g.turn:g.phase==='respond'?g.call.next:-1;
+  if(p<0)return;
+  if(online?!(isBot(seats[p])&&drivesBots()):p===my)return;
   timer=setTimeout(()=>{
     if(g.phase==='turn'){
       const c=canCallNow(g)&&aiCall(g);
@@ -802,7 +812,7 @@ function run(){
         else swapped(p,g.line.find(c=>c.id===a.h),g.players[p].hand.find(c=>c.id===a.l));}
       else endTurn(g);
     }else{const c=aiRespond(g);say(did(p,'',c?'takes the call.':'drops out.'),c?'take':'drop',p);actRespond(g,c);}
-    noteResult();sel=[];render();run();
+    noteResult();if(!online)sel=[];render();run();if(online)push();
   },(g.phase==='turn'&&g.acted?550:1000)+Math.max(0,busyTil-Date.now()));
 }
 function playHTML(sc,cards){
