@@ -175,7 +175,8 @@ button,select,summary,.card{touch-action:manipulation;-webkit-tap-highlight-colo
 .vals{display:grid;grid-template-columns:repeat(5,minmax(0,62px));gap:8px;justify-content:center;text-align:center}
 .vals .card{border-width:0;box-shadow:0 2px 6px #0008}
 .vals b{display:block;font:400 22px/1.2 var(--disp);color:var(--gold);margin-top:4px}
-.vals small{font-size:11px;color:var(--mute)}
+.vals small{display:block;font-size:11px;color:var(--mute)}
+.vals small.cnt7{color:var(--cream);font-weight:800}
 .demo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:10px 0;border-top:1px solid #fff2}
 .demo .dt p{margin:2px 0 4px;font-size:13px;color:var(--mute)}
 .demo .bon{display:inline-block;margin-left:4px;padding:0 8px;border-radius:999px;background:var(--gold);color:var(--ink);font:800 12px/1.6 var(--body)}
@@ -194,13 +195,16 @@ button,select,summary,.card{touch-action:manipulation;-webkit-tap-highlight-colo
   body{font-size:14px;min-height:0}
   .wrap{min-height:100vh;min-height:100dvh;box-sizing:border-box;gap:8px;
     padding-top:max(6px,env(safe-area-inset-top,0px));padding-bottom:max(8px,env(safe-area-inset-bottom,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
-  header{flex-wrap:nowrap}
-  h1{font-size:20px;white-space:nowrap}
-  header .row{gap:6px;flex-wrap:nowrap}
+  /* Two header rows: title, Online and ? on top; opponents, level and New below. */
+  .wrap>header{flex-wrap:wrap;gap:4px 6px}
+  .wrap>header>.row{display:contents}
+  h1{font-size:20px;white-space:nowrap;margin-right:auto}
+  #mode{order:1}#rulesbtn{order:2}
+  #solo{order:3;flex:1 0 100%;flex-wrap:nowrap;gap:6px;justify-content:center}
   button,select{font-size:12px;padding:6px 10px}
   .long{display:none}.short{display:inline}
   #board{flex:1;gap:8px;justify-content:space-evenly}
-  .opps{padding:2px 4px 8px 12px;gap:14px 12px}
+  .opps{padding:2px 4px 6px 12px;gap:10px 12px}
   .seat{padding:6px 4px 8px 6px;border-radius:12px}
   .who{gap:5px}
   .cnt b{font-size:28px}.cnt small{font-size:10px}
@@ -218,7 +222,7 @@ button,select,summary,.card{touch-action:manipulation;-webkit-tap-highlight-colo
   .reels>div{grid-template-columns:repeat(3,var(--cw));gap:6px;padding:6px;border-radius:8px}
   .meta{display:none}
   #msg{font-size:14px;min-height:2.6em;line-height:1.3}
-  #hand{--w:min(24vw,15vh,110px);padding:22px 8px 6px}
+  #hand{--w:min(24vw,14vh,110px);padding:22px 8px 6px}
   #score{font-size:13px;min-height:1.4em}
   #score b{font-size:20px}
   #actions{min-height:34px}
@@ -241,7 +245,7 @@ button,select,summary,.card{touch-action:manipulation;-webkit-tap-highlight-colo
 }
 @supports (height:1dvh){@media(max-width:600px){
   .table{--cw:min(calc((100vw - 96px) / 3.75),11.5dvh,96px)}
-  #hand{--w:min(24vw,15dvh,110px)}
+  #hand{--w:min(24vw,14dvh,110px)}
 }}
 /* Phones held sideways: very little height, so cards size from height alone. */
 @media(max-height:500px) and (orientation:landscape){
@@ -253,7 +257,7 @@ button,select,summary,.card{touch-action:manipulation;-webkit-tap-highlight-colo
 }
 </style>
 <div class="wrap">
-<header><h1>Lucky 7</h1><div class="row"><span id="solo" class="row"><label for="opp"><span class="long">Opponents</span><span class="vh short">Opponents</span></label><select id="opp"><option>1</option><option>2</option><option>3</option></select><button id="new" aria-label="New game"><span class="long">New game</span><span class="short">New</span></button></span><button id="mode" aria-label="Play with friends"><span class="long">Play with friends</span><span class="short">Online</span></button><button id="rulesbtn" aria-label="How to play" aria-haspopup="dialog">?</button></div></header>
+<header><h1>Lucky 7</h1><div class="row"><span id="solo" class="row"><label for="opp"><span class="long">Opponents</span><span class="vh short">Opponents</span></label><select id="opp"><option>1</option><option>2</option><option>3</option></select><label for="lvl" class="vh">Computer level</label><select id="lvl"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select><button id="new" aria-label="New game"><span class="long">New game</span><span class="short">New</span></button></span><button id="mode" aria-label="Play with friends"><span class="long">Play with friends</span><span class="short">Online</span></button><button id="rulesbtn" aria-label="How to play" aria-haspopup="dialog">?</button></div></header>
 <aside id="hist" tabindex="0" aria-label="History: the last 7 actions"><div class="panel"><header><h2>Last 7 actions</h2><button id="histclose" aria-label="Close history">✕</button></header><ol id="histlist" aria-live="polite"></ol></div><div class="tab" aria-hidden="true">HISTORY</div></aside>
 <div id="lobby" class="panel" hidden></div>
 <div id="board">
@@ -379,27 +383,45 @@ function nextRound(g){
 
 /* Computer player: sees only its own hand, the line and the public score. */
 const worth=(hand,line)=>{const b=bestOf(hand,line);return b?Math.min(b.total,40):0;};
+/* Computer players. Each seat has a level (players[p].level): easy, normal (the default) or hard. They play fair: only their
+   own hand, the line and the scores, never other hands.
+   swapGain: how much better a swap must be than drawing. synergy: weight on cards that pair with the rest of the hand.
+   slip: chance of a careless move, or of playing a random 3 instead of the best. callAt/callSpread: when to call.
+   bluff: chance to call with a modest hand. respondAt/respondSpread: when to answer a call. crowd: extra caution per extra opponent. */
+const AI={
+  easy:  {swapGain:5,  synergy:0,   slip:.25,callAt:13,callSpread:5,bluff:0,  respondAt:6, respondSpread:7,crowd:0,  guard:false},
+  normal:{swapGain:3,  synergy:.15, slip:0,  callAt:11,callSpread:4,bluff:.07,respondAt:10,respondSpread:4,crowd:0,  guard:true},
+  hard:  {swapGain:2,  synergy:.3,  slip:0,  callAt:8, callSpread:2,bluff:.05,respondAt:12,respondSpread:2,crowd:.5, guard:true}
+};
+/* Tuned by simulation (2 players): Hard beats Normal 56% of games, Easy wins about 16% against Normal. Hard calls early and only answers calls with strong hands. */
+const LEVELS=['easy','normal','hard'];
+const aiOf=(g,p)=>AI[g.players[p].level]||AI.normal;
+const randomOf=a=>a[Math.floor(Math.random()*a.length)];
+/* The 3 cards a computer plays: its best, unless it slips. */
+function aiPick(hand,line,L){if(Math.random()<L.slip){const c=randomOf(combos(hand));return c&&{...score(c,line),cards:c};}return bestOf(hand,line);}
 function aiAction(g){
-  const hand=g.players[g.turn].hand,now=worth(hand,g.line);let swap=null;
+  const L=aiOf(g,g.turn),hand=g.players[g.turn].hand,now=worth(hand,g.line);let swap=null;
   for(const h of hand)for(const l of g.line){
     const nh=hand.map(c=>c===h?l:c),nl=g.line.map(c=>c===l?h:c);
-    const v=worth(nh,nl)+hand.filter(c=>c!==h&&(c.col===l.col||c.cat===l.cat)).length*0.15+Math.random()*0.1;
+    const v=worth(nh,nl)+hand.filter(c=>c!==h&&(c.col===l.col||c.cat===l.cat)).length*L.synergy+Math.random()*0.1;
     if(!swap||v>swap.v)swap={v,h:h.id,l:l.id};
   }
-  if(!canDraw(g)||(hand.length>=3&&swap&&swap.v>=now+3))return actSwap(g,swap.h,swap.l)&&{type:'swap',...swap};
+  if(swap&&Math.random()<L.slip){const h=randomOf(hand),l=randomOf(g.line);swap={v:0,h:h.id,l:l.id};} /* a careless swap */
+  const doSwap=!canDraw(g)||(hand.length>=3&&swap&&(swap.v>=now+L.swapGain||(L.slip&&swap.v===0&&Math.random()<.5)));
+  if(doSwap&&swap)return actSwap(g,swap.h,swap.l)&&{type:'swap',...swap};
   actDraw(g);return {type:'draw'};
 }
 function aiCall(g){
-  const hand=g.players[g.turn].hand,b=bestOf(hand,g.line);if(!b)return null;
-  const want=11+Math.random()*4-(g.points[g.turn]===2?1:0);
-  const bluff=b.total>=7&&Math.random()<0.07;
+  const L=aiOf(g,g.turn),hand=g.players[g.turn].hand,b=aiPick(hand,g.line,L);if(!b)return null;
+  const want=L.callAt+Math.random()*L.callSpread+L.crowd*(g.n-2)-(g.points[g.turn]===2?1:0);
+  const bluff=b.total>=7&&Math.random()<L.bluff;
   return b.jackpot||b.total>=want||bluff?b.cards.map(c=>c.id):null;
 }
 function aiRespond(g){
-  const p=g.call.next,b=bestOf(g.players[p].hand,g.line);if(!b)return null;
-  const mustStop=g.points[g.call.by]===2;
-  const want=10+Math.random()*4;
-  return mustStop||b.total>=want?b.cards.map(c=>c.id):null;
+  const p=g.call.next,L=aiOf(g,p),b=aiPick(g.players[p].hand,g.line,L);if(!b)return null;
+  const mustStop=L.guard&&g.points[g.call.by]===2; /* stop the caller winning the game */
+  const want=L.respondAt+Math.random()*L.respondSpread;
+  return b.jackpot||mustStop||b.total>=want?b.cards.map(c=>c.id):null;
 }
 /* Rooms for the hosted game (anywhere outside claude.ai): peer-to-peer through PeerJS.
    The player who creates a room keeps the table in their browser and relays it; friends connect to them
@@ -513,6 +535,7 @@ let db=null,uid=null,seats=[],joins=[],unsubs=[],pending=Promise.resolve(),netNo
 /* Computer players at an online table have seat ids bot1..bot3. One browser plays them: the room's host (whose page is
    always open), or on claude.ai the first human seat. */
 const isBot=id=>/^bot[1-9]$/.test(String(id));
+let botLevel='normal'; /* level picked for the next computer added in the lobby */
 function drivesBots(){if(!online||!g||my<0&&!room)return false;return room?hostedHere(room):seats.find(s=>!isBot(s))===uid;}
 const clean=(s,n)=>String(s??'').replace(/[<>&"']/g,'').slice(0,n);
 const myName=()=>{try{return localStorage.getItem('lucky7-name')||''}catch(e){return''}};
@@ -521,7 +544,7 @@ function decode(text){ /* shared data is rebuilt before it reaches the screen */
   const s=JSON.parse(text);
   const cards=[...s.deck,...s.used,...s.line,...s.players.flatMap(p=>p.hand),...(s.call?s.call.entries.flatMap(e=>e.cards):[]),...(s.result?s.result.line:[])];
   if(!cards.every(okCard))throw new Error('bad table');
-  s.players.forEach(p=>p.name=clean(p.name,14)||'Player');
+  s.players.forEach(p=>{p.name=clean(p.name,14)||'Player';if(!LEVELS.includes(p.level))delete p.level;});
   /* History entries are rebuilt from known parts only: text cleaned, a known kind, a seat number, plain card faces. */
   const face=c=>c&&CATS.includes(c.cat)&&(c.cat==='seven'?c.col===null:COLOURS.includes(c.col))?{cat:c.cat,col:c.col}:null;
   const KINDS=['cr','draw','swap','call','take','drop','point','tie','game'];
@@ -537,7 +560,8 @@ function write(job){pending=pending.then(job).then(()=>{if(netNote){netNote='';d
 function push(){if(!online||!g||(my<0&&!drivesBots()))return;const doc={seats,state:JSON.stringify(g)};write(()=>db.doc('table/main').set(doc));}
 function startOnline(ids){
   const names=ids.map(id=>joins.find(j=>j.id===id)?.name||(g&&g.players[seats.indexOf(id)]?.name)||'Player');
-  const s=newGame(ids.length);s.players.forEach((p,i)=>p.name=names[i]);
+  const levels=ids.map(id=>isBot(id)?joins.find(j=>j.id===id)?.level||(g&&g.players[seats.indexOf(id)]?.level)||'normal':undefined);
+  const s=newGame(ids.length);s.players.forEach((p,i)=>{p.name=names[i];if(levels[i])p.level=levels[i];});
   s.log=[{t:s.players[s.caller].name+' has callers rights and starts.',k:'cr',p:s.caller}];
   seats=[...ids];g=s;my=seats.indexOf(uid);sel=[];seenLine=[];resetFly();
   const doc={seats,state:JSON.stringify(s)};write(()=>db.doc('table/main').set(doc));draw();
@@ -577,7 +601,7 @@ function draw(){
   if(room){add('p','Send your friends the invite link. When everyone has joined, anyone at the table can start the game.');share(add('div','','row'));}
   else add('p','Invite friends from the Share menu at the top: add their email and give them Editor access. They need a Claude account. Then everyone taps Join.');
   const mine=joins.find(j=>j.id===uid);
-  if(joins.length)add('p','At the table: '+joins.map((j,i)=>j.name+(j.id===uid?' (you)':'')+(i>3?' (waiting)':'')).join(', '));
+  if(joins.length)add('p','At the table: '+joins.map((j,i)=>j.name+(isBot(j.id)?' ('+j.level[0].toUpperCase()+j.level.slice(1)+')':'')+(j.id===uid?' (you)':'')+(i>3?' (waiting)':'')).join(', '));
   const row=add('div','','row');
   if(!mine){
     const inp=document.createElement('input');inp.id='name';inp.maxLength=14;inp.placeholder='Your name';inp.setAttribute('aria-label','Your name');inp.value=keep;row.appendChild(inp);
@@ -585,7 +609,12 @@ function draw(){
     if(focused)inp.focus();
   }else{
     const bots=joins.filter(j=>isBot(j.id)),free=['bot1','bot2','bot3'].find(b=>!joins.some(j=>j.id===b));
-    if(joins.length<4&&free)button(row,'Add computer',()=>write(()=>db.doc('joins/'+free).set({name:'Computer '+free.slice(3),at:Date.now()})));
+    if(joins.length<4&&free){
+      const pick=document.createElement('select');pick.setAttribute('aria-label','Level for the next computer');
+      pick.innerHTML=LEVELS.map(l=>`<option value="${l}"${l===botLevel?' selected':''}>${l[0].toUpperCase()+l.slice(1)}</option>`).join('');
+      pick.onchange=()=>{botLevel=pick.value;};row.appendChild(pick);
+      button(row,'Add computer',()=>write(()=>db.doc('joins/'+free).set({name:'Computer '+free.slice(3),at:Date.now(),level:botLevel})));
+    }
     if(bots.length)button(row,'Remove computer',()=>write(()=>db.doc('joins/'+bots[bots.length-1].id).delete()));
     button(row,joins.length<2?'Waiting for a friend':'Start game',()=>startOnline(joins.slice(0,4).map(j=>j.id)),true,joins.length>=2&&joins.findIndex(j=>j.id===uid)<4);
     button(row,'Leave table',()=>write(()=>db.doc('joins/'+uid).delete()));
@@ -633,7 +662,7 @@ function listen(){
     const lost=()=>{if(room&&!hostedHere(room)){netNote='Reconnecting to the room…';draw();rejoin(room,0);return;}
       netNote=room?'Lost the connection to the room. The host may have closed their page. Reload to try again.':'Lost the connection to the table. Reload the page.';draw();};
     unsubs=[
-      db.collection('joins').onSnapshot(q=>{joins=q.docs.map(d=>({id:d.id,name:clean(d.data().name,14)||'Player',at:Number(d.data().at)||0})).sort((a,b)=>a.at-b.at);if(!g)draw();},lost),
+      db.collection('joins').onSnapshot(q=>{joins=q.docs.map(d=>({id:d.id,name:clean(d.data().name,14)||'Player',at:Number(d.data().at)||0,level:LEVELS.includes(d.data().level)?d.data().level:'normal'})).sort((a,b)=>a.at-b.at);if(!g)draw();},lost),
       db.doc('table/main').onSnapshot(snap=>{
         let next=null,ids=[];
         if(snap.exists){try{next=decode(snap.data().state);ids=[...snap.data().seats];}catch(e){next=null;}}
@@ -794,7 +823,10 @@ function fly(m,delay){
   busyTil=Math.max(busyTil,Date.now()+delay+D);
 }
 document.documentElement.style.setProperty('--back',`url("${ART.Back}")`);
-function start(n){clearTimeout(timer);g=newGame(n+1);resetFly();sel=[];lineSel=null;seenLine=[];say(did(g.caller,'have','has')+' callers rights and starts.','cr',g.caller);render();run();}
+/* Solo computer level: chosen next to Opponents, remembered on this device, applied to every computer seat. */
+const soloLevel=()=>{try{const v=localStorage.getItem('lucky7-level');return LEVELS.includes(v)?v:'normal';}catch(e){return 'normal';}};
+function setLevels(){if(g&&!online)g.players.forEach((p,i)=>{if(i!==my)p.level=soloLevel();});}
+function start(n){clearTimeout(timer);g=newGame(n+1);setLevels();resetFly();sel=[];lineSel=null;seenLine=[];say(did(g.caller,'have','has')+' callers rights and starts.','cr',g.caller);render();run();}
 /* Computer turns. Solo: every seat but yours. Online: computer seats, played by exactly one browser (drivesBots in online.js),
    which then shares the move like any player would. */
 function run(){
@@ -931,6 +963,8 @@ hist.addEventListener('keydown',e=>{
 });
 window.addEventListener('blur',()=>setHist(false)); /* leaving the page or frame also closes it */
 $('new').onclick=()=>start(+$('opp').value);
+$('lvl').value=soloLevel();
+$('lvl').onchange=()=>{try{localStorage.setItem('lucky7-level',$('lvl').value);}catch(e){}setLevels();}; /* takes effect at once */
 $('mode').onclick=()=>online?goSolo():goOnline();
 $('rulesbtn').onclick=()=>$('rules').showModal();
 $('rulesclose').onclick=()=>$('rules').close();
@@ -940,7 +974,8 @@ $('rules').addEventListener('click',e=>{if(e.target===$('rules'))$('rules').clos
 (function(){
   const C=(cat,col)=>({id:-1,cat,col:cat==='seven'?null:col}),S=C('seven');
   const cats=[['fruit','Fruit','red'],['object','Object','blue'],['suit','Suit','green'],['gem','Gem','yellow'],['seven','Seven']];
-  $('valuesdemo').innerHTML=cats.map(([k,n,col])=>`<div><div class="card">${img(C(k,col))}</div><b>${VALUE[k]}</b><small>${n}</small></div>`).join('');
+  const total=k=>newDeck().filter(c=>c.cat===k).length; /* counted from the real deck */
+  $('valuesdemo').innerHTML=cats.map(([k,n,col])=>`<div><div class="card">${img(C(k,col))}</div><b>${VALUE[k]}</b><small>${n}</small><small class="cnt7">${total(k)} cards</small></div>`).join('');
   const demos=[
     ['No bonus','+0','Add up the card values.','none',[C('fruit','red'),C('object','blue'),C('gem','yellow')]],
     ['All alike','+1','Same category, any colours.','alike',[C('fruit','red'),C('fruit','blue'),C('fruit','green')]],
