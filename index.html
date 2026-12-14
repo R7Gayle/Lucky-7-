@@ -876,7 +876,7 @@ function render(){
     b.style.setProperty('--r',(off*3.5).toFixed(2)+'deg');b.style.setProperty('--y',(off*off*1.8).toFixed(1)+'px'); /* fan: tilt and drop towards the edges */if(flying.has(c.id))b.style.visibility='hidden';b.innerHTML=img(c);b.setAttribute('aria-pressed',on);
     b.onclick=()=>{if(on)sel=sel.filter(i=>i!==c.id);else{if(sel.length===3)sel.shift();sel.push(c.id);}render();};H.appendChild(b);});
   const picked=sel.map(id=>me.hand.find(c=>c.id===id));
-  if(picked.length===3&&!over){const sc=score(picked,g.line);$('score').innerHTML=playHTML(sc,picked)+`<div>${sum(sc)}</div>`;}
+  if(picked.length===3&&!over){const sc=score(picked,g.line);$('score').innerHTML=sum(sc); /* just the score: cards, hand bonus, line bonus */}
   else $('score').textContent=over?'':sel.length?`Pick ${3-sel.length} more to see the score.`:'Pick 3 cards to see what they score.';
   const A=$('actions');A.innerHTML='';
   const btn=(t,fn,en=true,go=false)=>{const b=document.createElement('button');b.textContent=t;b.disabled=!en;if(go)b.className='go';b.onclick=()=>{fn();noteResult();render();run();push();};A.appendChild(b);};
