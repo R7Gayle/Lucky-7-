@@ -169,6 +169,25 @@ button,select,summary,.card{touch-action:manipulation;-webkit-tap-highlight-colo
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #rules .dlg{overflow:auto;max-height:calc(80vh - 10px);box-sizing:border-box}
 #rules p{margin:0 0 8px}
+/* How to play pictures: card values in a row, then each hand as text on the left and its three cards on the right. */
+#rules h3{font:400 17px/1.2 var(--disp);color:var(--gold);margin:14px 0 8px}
+#rules h3 small{font:500 12px var(--body);color:var(--mute)}
+.vals{display:grid;grid-template-columns:repeat(5,minmax(0,62px));gap:8px;justify-content:center;text-align:center}
+.vals .card{border-width:0;box-shadow:0 2px 6px #0008}
+.vals b{display:block;font:400 22px/1.2 var(--disp);color:var(--gold);margin-top:4px}
+.vals small{font-size:11px;color:var(--mute)}
+.demo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:10px 0;border-top:1px solid #fff2}
+.demo .dt p{margin:2px 0 4px;font-size:13px;color:var(--mute)}
+.demo .bon{display:inline-block;margin-left:4px;padding:0 8px;border-radius:999px;background:var(--gold);color:var(--ink);font:800 12px/1.6 var(--body)}
+.dsum{font-size:12px}
+.demo .play{grid-template-columns:repeat(3,52px);gap:4px}
+.demo .card{border-width:0;box-shadow:0 2px 6px #0008}
+.demo .card .as{font-size:8px;line-height:1.3}
+.dline{grid-column:2;display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.dline small{font-size:11px;color:var(--mute);margin-right:2px}
+.dline .mc{width:30px;opacity:.55}
+.dline .mc.hit{opacity:1;box-shadow:0 0 0 2px var(--gold),0 0 8px #f0bd3f99}
+@media(max-width:600px){.demo .play{grid-template-columns:repeat(3,min(12vw,46px))}.vals{gap:6px}}
 /* Phones: the whole game fits one screen. Card size follows both width and height (--cw), so short and tall phones both fit;
    the used pile button tucks under the deck, the header shortens its labels, and your hand sits at the bottom near your thumbs. */
 @media(max-width:600px){
@@ -250,10 +269,10 @@ button,select,summary,.card{touch-action:manipulation;-webkit-tap-highlight-colo
 <dialog id="used" aria-labelledby="usedtitle"><div class="dlg"><header><h2 id="usedtitle">Used pile</h2><button id="usedclose">Close</button></header><div id="usedcards"></div></div></dialog>
 <dialog id="rules" aria-labelledby="rulestitle"><div class="dlg"><header><h2 id="rulestitle">How to play</h2><button id="rulesclose">Close</button></header>
 <p>Win 3 points to win the game. On your turn, swap one hand card with one on the line, or draw (hand limit 7). Once play has gone round the table once, you may call on your turn by playing 3 cards face down, with or without drawing or swapping first. Everyone else plays 3 or drops out. Highest score takes the point. Empty your hand and you draw 3.</p>
-<table>
-<tr><td>Card values: Fruit 1, Object 2, Suit 3, Gem 4, Seven 5</td><td></td></tr>
-<tr><td>All alike: same category</td><td>+1</td></tr><tr><td>Flush: same colour</td><td>+2</td></tr><tr><td>Straight: values in a run</td><td>+3</td></tr><tr><td>Straight flush: a run in one colour</td><td>+4</td></tr><tr><td>3 of a kind: the same card three times</td><td>+5</td></tr><tr><td>Line bonus (All alike or 3 of a kind only): each line card in that category</td><td>+3</td></tr><tr><td>Three Sevens</td><td>Wins game</td></tr>
-</table>
+<h3>Card values</h3>
+<div id="valuesdemo" class="vals"></div>
+<h3>Hands you can make <small>(only the highest bonus counts)</small></h3>
+<div id="handsdemo" class="demos"></div>
 <p>Only the highest hand bonus counts. Sevens are wild and take whichever card gives the best hand bonus. In a hand with no bonus a Seven is worth 5. A Seven on the line matches any category. Callers rights move left after every round, including draws.</p>
 </div></dialog>
 </div>
@@ -906,6 +925,30 @@ $('mode').onclick=()=>online?goSolo():goOnline();
 $('rulesbtn').onclick=()=>$('rules').showModal();
 $('rulesclose').onclick=()=>$('rules').close();
 $('rules').addEventListener('click',e=>{if(e.target===$('rules'))$('rules').close();}); /* tap outside closes */
+/* How to play: card values and one example of each hand, drawn with the real cards and scored by score() itself,
+   so the pictures can never disagree with the game. */
+(function(){
+  const C=(cat,col)=>({id:-1,cat,col:cat==='seven'?null:col}),S=C('seven');
+  const cats=[['fruit','Fruit','red'],['object','Object','blue'],['suit','Suit','green'],['gem','Gem','yellow'],['seven','Seven']];
+  $('valuesdemo').innerHTML=cats.map(([k,n,col])=>`<div><div class="card">${img(C(k,col))}</div><b>${VALUE[k]}</b><small>${n}</small></div>`).join('');
+  const demos=[
+    ['No bonus','+0','Add up the card values.','none',[C('fruit','red'),C('object','blue'),C('gem','yellow')]],
+    ['All alike','+1','Same category, any colours.','alike',[C('fruit','red'),C('fruit','blue'),C('fruit','green')]],
+    ['Flush','+2','All the same colour.','flush',[C('fruit','red'),C('object','red'),C('gem','red')]],
+    ['Straight','+3','Values in a run, like 1 2 3. Any order, any colours.','straight',[C('fruit','red'),C('object','blue'),C('suit','green')]],
+    ['Straight flush','+4','A run, all one colour.','sflush',[C('fruit','blue'),C('object','blue'),C('suit','blue')]],
+    ['3 of a kind','+5','The exact same card three times.','trips',[C('object','yellow'),C('object','yellow'),C('object','yellow')]],
+    ['Wild Seven','','A Seven becomes whichever card gives the best bonus. Here it turns a 2 and 3 into a straight flush.','sflush',[S,C('object','yellow'),C('suit','yellow')]],
+    ['Line bonus','+3 each','With All alike or 3 of a kind, each line card of that category adds 3. A Seven on the line counts too.','trips',[C('object','green'),C('object','green'),C('object','green')],[C('object','red'),S,C('fruit','blue')]],
+    ['Three Sevens','Wins!','Play all three Sevens and you win the whole game.','jackpot',[S,S,S]]
+  ];
+  $('handsdemo').innerHTML=demos.map(([name,bonus,what,want,cards,line=[]])=>{
+    const sc=score(cards,line);
+    if(sc.key!==want)console.warn('How to play example does not score as expected:',name,sc.key);
+    const lineHTML=line.length?`<div class="dline"><small>Line</small>${line.map(c=>`<span class="mc${c.cat===cards[0].cat||c.cat==='seven'?' hit':''}">${img(c)}</span>`).join('')}</div>`:'';
+    return `<div class="demo"><div class="dt"><strong>${name}</strong>${bonus?` <span class="bon">${bonus}</span>`:''}<p>${what}</p><div class="dsum">${sum(sc)}</div></div>${playHTML(sc,cards)}${lineHTML}</div>`;
+  }).join('');
+})();
 function boot(d){
   if(d&&d.g){g=d.g;$('opp').value=g.n-1;render();run();}else start(1);
 }
